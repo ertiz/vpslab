@@ -1,0 +1,9 @@
+# OS / editor cruft
+.DS_Store
+*.swp
+*~
+
+# vpslab runtime artifacts (keys live in ~/.ssh/vpslab, never in-repo)
+*.pub
+*.pem
+id_ed25519*
