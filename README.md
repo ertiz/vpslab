@@ -12,6 +12,11 @@
 - 🔢 **Scale on demand** — `up ubuntu 3` brings up three boxes; run it again to add more.
 - 🔑 **Per-VPS SSH keys** — every box gets a unique `ed25519` keypair under `~/.ssh/vpslab/`. No shared secrets.
 - ⚡ **One-command connect** — `connect ubuntu1` resolves the port and key for you and drops you into a shell.
+- 🌐 **Auto-published panel port** — every box also publishes its container port `8080` to a unique host port, so web panels/apps (e.g. control panels) are reachable at `http://localhost:<panel_port>` out of the box.
+- 🔌 **Hot port expose** — `expose ubuntu2 9000` publishes a port of an *already-running* box (via a `socat` sidecar) without recreating it.
+- 📛 **Custom DNS** — `host` maps any domain(s) to a container's IP — or to the Docker host (your mac) — in every box's `/etc/hosts`.
+- 🔎 **Per-box info** — `info ubuntu2` prints its internal IP, published ports, and ready-to-use ssh/panel URLs.
+- 🛠️ **PATH install** — `init` symlinks the script so you can call `vpslab` from anywhere.
 - 🕸️ **Network mesh** — put boxes on separate networks, then `link` them. The "main" node of each network becomes a router, and every box learns its peers by name (`ping debian5` just works across networks).
 - 🧹 **Clean teardown** — `down` removes every container and network in one shot.
 - 📦 **Zero install** — single Bash script, works on macOS (Bash 3.2) and Linux.
@@ -59,6 +64,19 @@ chmod +x vpslab.sh
 # From inside ubuntu2 you can now reach a box on the other network by name:
 #   vpsuser@ubuntu2:~$ ping debian5
 
+# Inspect a box (internal IP + published ssh/panel/extra ports)
+./vpslab.sh info ubuntu2
+
+# Publish an extra port of a running box (ubuntu2:9000 -> localhost:9000)
+./vpslab.sh expose ubuntu2 9000
+
+# Point domains at your mac, or at another box
+./vpslab.sh host host get.podmaker.test api.podmaker.test   # -> Docker host (mac)
+./vpslab.sh host ubuntu2 app.test                           # -> ubuntu2's IP
+
+# Install onto PATH so you can drop the ./vpslab.sh prefix
+./vpslab.sh init      # then: vpslab ls
+
 # See everything
 ./vpslab.sh ls
 
@@ -75,8 +93,12 @@ chmod +x vpslab.sh
 | `up <os> <count> [net]` | Build (if needed) and start `<count>` boxes of `<os>` on network `<net>` (default: `main`). The first box created on a network is its **main** node. |
 | `connect <name>` | SSH into a box using its dedicated key and mapped port. |
 | `link <netA> <netB>` | Mesh two networks so their boxes can reach each other (see [How the mesh works](#how-the-mesh-works)). |
+| `host <target> <domain...>` | Map one or more domains to an IP in every box's `/etc/hosts`. `<target>` is either `host` (the Docker host / your mac, auto-resolved via `host.docker.internal`) or a container name (its IP is auto-resolved). Idempotent — re-running replaces prior entries for those domains. |
+| `info <name>` | Print a box's identity: internal IP, host-published ports (ssh, panel, any extra exposes), and ready-to-use ssh/panel URLs. |
+| `expose <name> <cport> [hport]` | Publish container port `<cport>` of an already-running box to host port `<hport>` (defaults to `<cport>`) via a `socat` sidecar — no recreate needed. Requires the `alpine/socat` image. |
+| `init` | Symlink the script onto your `PATH` (`/usr/local/bin/vpslab`, falling back to `~/.local/bin`) so you can run `vpslab` from anywhere. |
 | `ls` | List all vpslab boxes with their network, OS, ports, and status. |
-| `down` | Remove all vpslab containers and networks. Keys are kept. |
+| `down` | Remove all vpslab containers, networks, and expose sidecars. Keys are kept. |
 
 **Supported `<os>` values:** `ubuntu` · `debian` · `amazon` · `alpine` · `rocky`
 
@@ -97,7 +119,9 @@ BASE_PORT=3000 ./vpslab.sh up ubuntu 2 netA
 - Each box is a Docker container running `sshd`, with a `vpsuser` account that has **passwordless `sudo`** and **key-only SSH** (no passwords).
 - Boxes are tracked with Docker **labels** (`vpslab=1`, `vpslab.net`, `vpslab.os`, `vpslab.main`), so the script can list, route, and tear them down without keeping any state files.
 - Host ports are mapped per box (`2200`, `2201`, …) so you can reach each one from your machine at `localhost:<port>`.
-- Within a single network, Docker's built-in DNS already lets boxes reach each other by name.
+- Each box also publishes its container port `8080` to a host **panel port** (derived from the ssh port, e.g. `8080`, `8081`, …), so a web app/panel listening on `8080` inside the box is reachable at `http://localhost:<panel_port>`.
+- Need another port after the box is already running? `expose` spins up a tiny `socat` sidecar on the same network to forward it — Docker can't add `-p` to a live container.
+- Within a single network, Docker's built-in DNS already lets boxes reach each other by name. `host` lets you add arbitrary domain→IP mappings on top (including pointing a domain at your mac).
 
 ### How the mesh works
 
